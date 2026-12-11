@@ -17,3 +17,4 @@ AS396982  # Google Cloud -- 17 alerts from 8 different IPs, 2026-09-29..10-29 (.
 # Not AS0: that is "no ASN" (private/LAN IPs, e.g. own WAF tests on 2026-11-13). It was
 # approved by mistake on 2026-11-16 and removed again: RIPEstat has no prefixes for it,
 # so the sync aborted and would have let all bans expire.
+AS13335   # CLOUDFLARENET -- 3 alerts from 3 different IPs, 2026-12-01..12-02 (approved via Telegram 2026-12-07) | until 2027-06-05

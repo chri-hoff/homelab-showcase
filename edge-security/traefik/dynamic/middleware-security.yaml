@@ -33,3 +33,10 @@ http:
         browserXssFilter: true
         frameDeny: false
         referrerPolicy: "strict-origin-when-cross-origin"
+
+    secure-headers-vaultwarden:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: true
+        contentTypeNosniff: true

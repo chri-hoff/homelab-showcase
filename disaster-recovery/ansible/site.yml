@@ -28,3 +28,15 @@
     - backup
     - mail
     - auditd
+
+# OptiPlex 3040, Wazuh SIEM host (#230). Only the general roles: no data disks (storage),
+# no Traefik/CrowdSec bouncer, no Kestra deploy path, no backup crons, no mail relay yet.
+#   ansible-playbook site.yml -l optiplex -K
+# (no --ask-vault-pass needed: storage, the only role reading ansible-vault files, is not here)
+- name: SIEM host
+  hosts: siem
+  roles:
+    - base
+    - docker
+    - firewall
+    - auditd

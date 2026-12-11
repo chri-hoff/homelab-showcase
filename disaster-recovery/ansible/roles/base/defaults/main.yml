@@ -1,5 +1,8 @@
 ---
 base_timezone: Europe/Berlin
+# Service user svc-docker with the old host's fixed IDs (owner of /opt/docker/loki,
+# group_vars svc_docker_uid/gid). false on hosts that do not restore the ThinkCentre's data.
+base_svc_docker: true
 base_locale: de_DE.UTF-8
 
 # Server packages from "apt-mark showmanual" of the old host (DR inventory 2026-11-09),

@@ -20,7 +20,9 @@ services:
 
         SECRET_RESPONSE=$$(wget -qO- --header="X-Vault-Token: $$VAULT_TOKEN" \
           http://vault:8200/v1/homelab/data/services/traefik)
-        export IPV64_API_KEY=$$(echo "$$SECRET_RESPONSE" | grep -o '"ipv64_api_key":"[^"]*"' | cut -d'"' -f4)
+        # Resolver "hetzner" (#205): lego provider "hetzner", Hetzner Cloud DNS API.
+        # Project token of the DNS project only (not the Storage Box project).
+        export HETZNER_API_TOKEN=$$(echo "$$SECRET_RESPONSE" | grep -o '"hetzner_api_token":"[^"]*"' | cut -d'"' -f4)
 
         exec /usr/local/bin/traefik "$$@"
       - --
@@ -41,8 +43,8 @@ services:
     # /etc/traefik/traefik.yaml, CLI flags would be ignored then.
     environment:
       # Optional: wait times/intervals for the DNS propagation check (seconds)
-      - IPV64_PROPAGATION_TIMEOUT=120
-      - IPV64_POLLING_INTERVAL=5
+      - HETZNER_PROPAGATION_TIMEOUT=120
+      - HETZNER_POLLING_INTERVAL=5
     secrets:
       - traefik_vault_role_id
       - traefik_vault_secret_id

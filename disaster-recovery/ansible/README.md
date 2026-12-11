@@ -221,7 +221,7 @@ again), the CrowdSec console enrollment (`cscli console enroll` if wanted).
 Runs on the laptop in KVM/libvirt. The VM sits in an **isolated network without
 forwarding**; its only way out is `drtest-proxy.py` on the laptop with an allowlist
 (Debian, Docker registries, CrowdSec, GitHub). The restored homelab in the VM can
-therefore not reach Telegram, smtp, ipv64, Let's Encrypt, Gitea or OneDrive. The proxy
+therefore not reach Telegram, smtp, Hetzner DNS, Let's Encrypt, Gitea or OneDrive. The proxy
 log (`~/.local/state/homelab-drtest/logs/proxy.log`) lists every allowed and denied host.
 
 | Command | What it tests |

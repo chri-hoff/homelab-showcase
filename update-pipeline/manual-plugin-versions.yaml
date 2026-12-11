@@ -19,13 +19,13 @@
 # On every new release docker-update-check.sh reports "[UPDATE] <key>
 # <old> -> <new>" via Telegram. Then:
 #   1. Update the actual plugin on the host (example for
-#      traefik-crowdsec-bouncer, see also the main README.md section
-#      "IMPORTANT"):
+#      traefik-crowdsec-bouncer, full procedure in services/traefik/README.md,
+#      section "CrowdSec-Plugin installieren und aktualisieren"):
 #        sudo git -C /opt/docker/traefik/plugins-local/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin \
 #          fetch --tags
 #        sudo git -C /opt/docker/traefik/plugins-local/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin \
 #          checkout <new-version>
-#        docker compose -f services/traefik/docker-compose.yaml restart traefik
+#        docker restart traefik
 #        docker logs traefik --tail 50   # does the plugin load without errors?
 #   2. Set the `version:` field of the entry in this file to <new-version>
 #      and commit -- otherwise the next check reports "[UPDATE]" again even
@@ -37,11 +37,11 @@
 
 plugins:
   traefik-crowdsec-bouncer:
-    version: "v1.8.1"
+    version: "v1.8.4"
     github_repo: "maxlerebourg/crowdsec-bouncer-traefik-plugin"
     note: >-
       Included locally in services/traefik/config/traefik.yaml as
-      experimental.localPlugins.bouncer (see the main README.md, section
-      "IMPORTANT"). On an update, change it here AND via
-      "git checkout <tag>" in the actual plugin directory on the host,
-      see the main README.md.
+      experimental.localPlugins.bouncer. On an update, change it here AND
+      via "git checkout <tag>" in the actual plugin directory on the host,
+      see services/traefik/README.md ("CrowdSec-Plugin installieren und
+      aktualisieren").

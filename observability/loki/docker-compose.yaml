@@ -26,7 +26,8 @@ services:
       - traefik.http.routers.loki.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.loki.entrypoints=websecure
       - traefik.http.routers.loki.tls=true
-      - traefik.http.routers.loki.tls.certresolver=ipv64
+      - traefik.http.routers.loki.tls.certresolver=hetzner
+      - traefik.http.routers.loki.tls.domains[0].main=*.example.com
 
       # Service
       - traefik.http.services.loki.loadbalancer.server.port=3100

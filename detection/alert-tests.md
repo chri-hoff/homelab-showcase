@@ -21,6 +21,7 @@ rule returns to *Normal* about 5 minutes later (15 minutes for the 15m rules).
 | Unerwarteter Neustart | not triggered on purpose -- check on the next planned reboot | `Neustart von <instance>` |
 | Dauerhaft hohe CPU-Last | rule preview in Grafana with threshold `0.01` (do not save) | -- |
 | Ungewöhnlich viel ausgehender Traffic | rule preview with threshold `1000` (do not save) | -- |
+| DynDNS veraltet | rule preview with threshold `60` (do not save) | -- |
 
 Must **not** fire: a normal Kestra run (Telegram `/checkversion`, a deploy through
 `update-on-merge`). Kestra's SSH logins as `deploy` from its fixed address and its

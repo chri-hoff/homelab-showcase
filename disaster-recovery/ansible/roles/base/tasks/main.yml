@@ -1,11 +1,13 @@
 ---
 # First, before any package can take these system IDs: same IDs as on the old host,
-# so files restored from Borg keep their owner.
+# so files restored from Borg keep their owner. Only where the ThinkCentre's data is
+# restored (base_svc_docker: false elsewhere, e.g. the OptiPlex, whose GID 124 is taken).
 - name: Group svc-docker
   ansible.builtin.group:
     name: svc-docker
     gid: "{{ svc_docker_gid }}"
     system: true
+  when: base_svc_docker
 
 - name: Service user svc-docker (owner of /opt/docker/loki)
   ansible.builtin.user:
@@ -15,6 +17,7 @@
     system: true
     shell: /usr/sbin/nologin
     create_home: false
+  when: base_svc_docker
 
 - name: Base packages
   ansible.builtin.apt:

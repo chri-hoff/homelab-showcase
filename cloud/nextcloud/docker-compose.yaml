@@ -46,6 +46,8 @@ services:
 
     environment:
       TZ: Europe/Berlin
+      # OPcache buffer was almost full at the default 128 MB (Nextcloud overview warning)
+      PHP_OPCACHE_MEMORY_CONSUMPTION: "256"
       # DB (use secret for password)
       MYSQL_HOST: ${MYSQL_HOST}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
@@ -56,7 +58,9 @@ services:
       REDIS_HOST_PORT: ${REDIS_HOST_PORT}
       REDIS_HOST_PASSWORD_FILE: ""
       # Reverse proxy settings
+      # Only applied on first install; afterwards trusted_domains lives in config.php
       NEXTCLOUD_TRUSTED_DOMAINS: ${TRAEFIK_HOST}
+      # Set here, NOT in config.php (#205: a hard-coded overwritehost there overrode the env)
       OVERWRITEHOST: ${TRAEFIK_HOST}
       OVERWRITEPROTOCOL: https
       OVERWRITECLIURL: https://${TRAEFIK_HOST}
@@ -76,11 +80,12 @@ services:
       - traefik.http.middlewares.nextcloud-redirect.redirectscheme.scheme=https
       - traefik.http.middlewares.nextcloud-redirect.redirectscheme.permanent=true
 
-      # HTTPS router (uses IPv64/ACME certresolver name you configured in Traefik)
+      # HTTPS router, wildcard cert *.example.com (#205)
       - traefik.http.routers.nextcloud-https.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.nextcloud-https.entrypoints=websecure
       - traefik.http.routers.nextcloud-https.tls=true
-      - traefik.http.routers.nextcloud-https.tls.certresolver=ipv64
+      - traefik.http.routers.nextcloud-https.tls.certresolver=hetzner
+      - traefik.http.routers.nextcloud-https.tls.domains[0].main=*.example.com
 
       # Service port inside container
       - traefik.http.services.nextcloud.loadbalancer.server.port=80

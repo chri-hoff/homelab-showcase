@@ -105,10 +105,15 @@ services:
       - traefik.http.services.mindwtr.loadbalancer.server.port=8787
 
       # Public access only for the sync API (mobile/desktop clients, own bearer token)
-      - traefik.http.routers.mindwtr-public.rule=Host("${TRAEFIK_HOST}")
+      # Domain move #205: only mindwtr.example.com since 2026-12-08 (phone + PC
+      # switched), shared *.home wildcard. The CrowdSec AppSec exception
+      # (ansible/roles/crowdsec/.../homelab-appsec-mindwtr.yaml) is bound to this host name.
+      # Kestra uses http://mindwtr-cloud:8787, not affected.
+      - traefik.http.routers.mindwtr-public.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.mindwtr-public.entrypoints=websecure
       - traefik.http.routers.mindwtr-public.tls=true
-      - traefik.http.routers.mindwtr-public.tls.certresolver=ipv64
+      - traefik.http.routers.mindwtr-public.tls.certresolver=hetzner
+      - traefik.http.routers.mindwtr-public.tls.domains[0].main=*.example.com
       - traefik.http.routers.mindwtr-public.priority=10
       - traefik.http.routers.mindwtr-public.middlewares=mindwtr-public-chain@file
 

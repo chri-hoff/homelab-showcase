@@ -12,19 +12,19 @@ services:
     notes: ""
 
   alloy:
-    version: "v1.22.0"
+    version: "v1.22.1"
     image: "grafana/alloy"
     stack: "alloy"
-    last_updated: "2026-11-13"
+    last_updated: "2026-12-10"
     updateable: true
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
 
   authentik:
-    version: "2026.8.5"
+    version: "2026.11.0"
     image: "ghcr.io/goauthentik/server"
     stack: "authentik"
-    last_updated: "2026-10-23"
+    last_updated: "2026-12-04"
     updateable: true
     breaking_changes: false
     notes: ""
@@ -39,10 +39,10 @@ services:
     notes: "automatisch erkannt (Check-Lauf)"
 
   collabora:
-    version: "26.04.6.1.1"
+    version: "26.04.6.2.1"
     image: "collabora/code"
     stack: "collabora"
-    last_updated: "2026-11-08"
+    last_updated: "2026-11-21"
     updateable: true
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
@@ -57,10 +57,10 @@ services:
     notes: "Socket-Proxy, #100 STEP 6"
 
   duplicati:
-    version: "2.4.1.0"
+    version: "2.4.1.2"
     image: "duplicati/duplicati"
     stack: "duplicati"
-    last_updated: "2026-10-30"
+    last_updated: "2026-12-01"
     updateable: true
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
@@ -75,37 +75,37 @@ services:
     notes: ""
 
   grafana:
-    version: "13.3.1"
+    version: "13.4.0"
     image: "grafana/grafana"
     stack: "grafana"
-    last_updated: "2026-11-11"
+    last_updated: "2026-12-09"
     updateable: true
     breaking_changes: false
     notes: "regular update"
 
   kestra:
-    version: "v1.3.48"
+    version: "v1.3.50"
     image: "kestra/kestra"
     stack: "kestra"
-    last_updated: "2026-11-18"
+    last_updated: "2026-12-02"
     updateable: false
     breaking_changes: false
     notes: "regular update"
 
   loki:
-    version: "3.7.10"
+    version: "3.7.11"
     image: "grafana/loki"
     stack: "loki"
-    last_updated: "2026-11-13"
+    last_updated: "2026-11-28"
     updateable: true
     breaking_changes: false
     notes: "security update"
 
   mariadb:
-    version: "11.8.9"
+    version: "11.8.10"
     image: "mariadb"
     stack: "mariadb"
-    last_updated: "2026-08-29"
+    last_updated: "2026-12-01"
     updateable: true
     breaking_changes: false
     notes: ""
@@ -120,28 +120,28 @@ services:
     notes: "regular update"
 
   n8n:
-    version: "2.49.1"
+    version: "3.6.1"
     image: "n8nio/n8n"
     stack: "n8n"
-    last_updated: "2026-11-19"
+    last_updated: "2026-12-11"
     updateable: true
-    breaking_changes: false
-    notes: "regular update"
+    breaking_changes: true
+    notes: "Major 3.x, siehe services/n8n/README.md"
 
   nextcloud:
-    version: "35.0.3"
+    version: "35.0.4"
     image: "nextcloud"
     stack: "nextcloud"
-    last_updated: "2026-11-14"
+    last_updated: "2026-12-11"
     updateable: true
     breaking_changes: false
     notes: "Security update"
 
   nodeexp:
-    version: "v1.12.1"
+    version: "v1.13.1"
     image: "prom/node-exporter"
     stack: "nodeexp"
-    last_updated: "2026-10-27"
+    last_updated: "2026-11-20"
     updateable: true
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
@@ -165,21 +165,21 @@ services:
     notes: "automatisch erkannt (Check-Lauf)"
 
   supabase-api-gw:
-    version: "v1.39.1"
+    version: "v1.39.6"
     image: "envoyproxy/envoy"
     stack: "supabase"
     bundle: "supabase"
-    last_updated: "2026-10-19"
+    last_updated: "2026-11-20"
     updateable: false
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
 
   supabase-auth:
-    version: "v2.197.0"
+    version: "v2.199.0"
     image: "supabase/gotrue"
     stack: "supabase"
     bundle: "supabase"
-    last_updated: "2026-10-30"
+    last_updated: "2026-12-08"
     updateable: false
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
@@ -195,21 +195,21 @@ services:
     notes: "automatisch erkannt (Check-Lauf)"
 
   supabase-meta:
-    version: "v0.100.0"
+    version: "v0.100.1"
     image: "supabase/postgres-meta"
     stack: "supabase"
     bundle: "supabase"
-    last_updated: "2026-10-30"
+    last_updated: "2026-12-08"
     updateable: false
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
 
   supabase-realtime:
-    version: "v2.143.3"
+    version: "v2.177.1"
     image: "supabase/realtime"
     stack: "supabase"
     bundle: "supabase"
-    last_updated: "2026-10-30"
+    last_updated: "2026-12-08"
     updateable: false
     breaking_changes: false
     notes: "automatisch erkannt (Check-Lauf)"
@@ -235,19 +235,19 @@ services:
     notes: "automatisch erkannt (Check-Lauf)"
 
   traefik:
-    version: "v3.7.19"
+    version: "v3.8.2"
     image: "traefik"
     stack: "traefik"
-    last_updated: "2026-11-14"
+    last_updated: "2026-12-11"
     updateable: false
     breaking_changes: false
     notes: ""
 
   uptime-kuma:
-    version: "2.5.12"
+    version: "2.5.13"
     image: "louislam/uptime-kuma"
     stack: "uptime-kuma"
-    last_updated: "2026-11-18"
+    last_updated: "2026-12-02"
     updateable: true
     breaking_changes: false
     notes: "regular update"

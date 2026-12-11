@@ -289,10 +289,19 @@ docker exec "$MARIADB_CONTAINER" test -r /vault-secrets/root_password.txt \
 # (visible via ps): the shell inside the container reads it and hands it to
 # mariadb-dump via MYSQL_PWD. gzip runs on the host so pipefail catches a
 # failing dump (inside "sh -c" only gzip's exit code would count).
+# stderr goes into the log: cron has no mail, so the reason was lost (2026-12-02).
+DUMP_ERR="$(mktemp)"
+dump_rc=0
 docker exec -e NC_DB="$NC_DB" "$MARIADB_CONTAINER" \
   sh -c 'MYSQL_PWD="$(cat /vault-secrets/root_password.txt)" exec mariadb-dump -u root --single-transaction "$NC_DB"' \
-  | gzip > "$DB_DUMP_FILE" \
-  || fail "MariaDB-Dump fehlgeschlagen"
+  2>"$DUMP_ERR" | gzip > "$DB_DUMP_FILE" || dump_rc=$?
+dump_level=WARN
+[ "$dump_rc" -eq 0 ] || dump_level=ERROR
+while IFS= read -r line || [ -n "$line" ]; do
+  if [ -n "$line" ]; then log_json "$dump_level" "DB-Dump stderr: ${line}"; fi
+done < <(head -n 20 "$DUMP_ERR")
+rm -f "$DUMP_ERR"
+[ "$dump_rc" -eq 0 ] || fail "MariaDB-Dump fehlgeschlagen (rc=${dump_rc})"
 
 [ -s "$DB_DUMP_FILE" ] || fail "DB-Dump ist leer: ${DB_DUMP_FILE}"
 gzip -t "$DB_DUMP_FILE"    || fail "DB-Dump beschädigt (gzip-Test fehlgeschlagen)"

@@ -34,8 +34,12 @@ services:
       - traefik.http.routers.cadvisor-http.entrypoints=websecure
       - traefik.http.services.cadvisor.loadbalancer.server.port=8080
       - traefik.http.routers.cadvisor-http.tls=true
-      - traefik.http.routers.cadvisor-http.tls.certresolver=ipv64
-      - traefik.http.routers.cadvisor-http.middlewares=std-app-internal-chain@file
+      # Domain move #205: shared *.home wildcard (Prometheus scrapes cadvisor:8080 directly)
+      - traefik.http.routers.cadvisor-http.tls.certresolver=hetzner
+      - traefik.http.routers.cadvisor-http.tls.domains[0].main=*.example.com
+      # VPN only (2026-12-08): only-trusted = VPN range, the host itself and the Docker
+      # networks; home LAN and IoT no longer get in (was std-app-internal-chain).
+      - traefik.http.routers.cadvisor-http.middlewares=only-trusted@file
 
     restart: unless-stopped
     networks:

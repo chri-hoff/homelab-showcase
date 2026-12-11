@@ -18,6 +18,8 @@ entryPoints:
         - "203.0.113.0/24"  # VPN network
         - "172.21.0.0/16"   # frontend subnet
         - "172.22.0.0/16"   # backend subnet
+    http:
+      aliasHeadersStrategy: delete
 
   websecure:
     address: ":443"
@@ -27,12 +29,18 @@ entryPoints:
         - "203.0.113.0/24"
         - "172.21.0.0/16"
         - "172.22.0.0/16"
+    http:
+      aliasHeadersStrategy: delete
 
   metrics:
     address: :8082
+    http:
+      aliasHeadersStrategy: delete
 
   postgres:
     address: :5432
+    http:
+      aliasHeadersStrategy: delete
 
 providers:
   docker:
@@ -61,17 +69,14 @@ metrics:
     addEntryPointsLabels: true
     addServicesLabels: true
 
-# ACME/Let's Encrypt via ipv64 DNS challenge
+# ACME/Let's Encrypt via DNS-01 at Hetzner Cloud DNS: one wildcard cert *.home for all services (#205)
 certificatesResolvers:
-  ipv64:
+  hetzner:
     acme:
-      email: admin@example.com   # <- ADJUST
-      storage: "/letsencrypt/acme.json"
+      email: admin@example.com
+      storage: "/letsencrypt/acme-hetzner.json"
       dnsChallenge:
-        provider: "ipv64"
-        # Delay before Traefik checks the TXT records (adjust if needed)
-        delayBeforeCheck: 0
-        # (optional) custom DNS resolvers for faster TXT checks
+        provider: "hetzner"
         resolvers:
           - "1.1.1.1:53"
           - "8.8.8.8:53"
@@ -80,4 +85,4 @@ experimental:
   localPlugins:
     bouncer:
       moduleName: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
-#      version: v1.8.1
+#      version: v1.8.4

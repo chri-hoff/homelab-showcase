@@ -54,7 +54,9 @@ services:
       - traefik.http.routers.duplicati.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.duplicati.entrypoints=websecure
       - traefik.http.routers.duplicati.tls=true
-      - traefik.http.routers.duplicati.tls.certresolver=ipv64
+      # Domain move #205: duplicati.example.com, shared *.home wildcard
+      - traefik.http.routers.duplicati.tls.certresolver=hetzner
+      - traefik.http.routers.duplicati.tls.domains[0].main=*.example.com
       - traefik.http.services.duplicati.loadbalancer.server.port=8200
       - traefik.http.routers.duplicati.middlewares=only-trusted@file
 

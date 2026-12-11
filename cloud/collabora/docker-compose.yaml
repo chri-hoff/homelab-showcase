@@ -5,7 +5,8 @@
 # The browser connects directly to Collabora (own subdomain, no Authentik -- the editor
 # runs in an iframe and authenticates via WOPI tokens). Collabora calls back to
 # Nextcloud via its public hostname (WOPI), Nextcloud fetches /hosting/discovery from
-# here -- both via Traefik (*.example.com resolves to the host internally).
+# here -- both via Traefik (*.example.com resolves to the host internally,
+# AdGuard rewrite).
 #
 # No secrets: admin console deliberately disabled (no username/password set).
 # No no-new-privileges: jail isolation needs the file capabilities on
@@ -57,7 +58,8 @@ services:
       - traefik.http.routers.collabora.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.collabora.entrypoints=websecure
       - traefik.http.routers.collabora.tls=true
-      - traefik.http.routers.collabora.tls.certresolver=ipv64
+      - traefik.http.routers.collabora.tls.certresolver=hetzner
+      - traefik.http.routers.collabora.tls.domains[0].main=*.example.com
       - traefik.http.routers.collabora.middlewares=collabora-chain@file
 
       - traefik.http.services.collabora.loadbalancer.server.port=9980

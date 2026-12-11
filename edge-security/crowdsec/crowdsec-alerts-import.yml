@@ -45,12 +45,17 @@ tasks:
     type: io.kestra.plugin.scripts.shell.Commands
     taskRunner:
       type: io.kestra.plugin.core.runner.Process
+    # The alerts go in as a file, NOT as an env var: Linux caps a single env string at
+    # 128 KiB (MAX_ARG_STRLEN), and 728 alerts in 48 h (2026-12-11) already exceeded it
+    # ("Exec failed, error: 7 (Argument list too long)").
+    inputFiles:
+      alerts.json: "{{ outputs.alerts.vars.alerts }}"
     env:
-      ALERTS_JSON: "{{ outputs.alerts.vars.alerts }}"
       SUPABASE_URL: http://supabase-envoy:8000
       SUPABASE_ANON_KEY: "{{ secret('SUPABASE_ANON_KEY') }}"
       SUPABASE_JWT: "{{ secret('SUPABASE_SYNC_JWT') }}"
     commands:
       - |
+        ALERTS_FILE="$PWD/alerts.json"
         cd /repo
-        printf '%s' "$ALERTS_JSON" | python3 scripts/supabase/record-crowdsec-alerts.py
+        python3 scripts/supabase/record-crowdsec-alerts.py < "$ALERTS_FILE"

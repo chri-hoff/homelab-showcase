@@ -32,7 +32,8 @@ services:
       - traefik.http.routers.alloy.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.alloy.entrypoints=websecure
       - traefik.http.routers.alloy.tls=true
-      - traefik.http.routers.alloy.tls.certresolver=ipv64
+      - traefik.http.routers.alloy.tls.certresolver=hetzner
+      - traefik.http.routers.alloy.tls.domains[0].main=*.example.com
       - traefik.http.services.alloy.loadbalancer.server.port=12345
       - traefik.http.routers.alloy.middlewares=std-adm-internal-chain@file
 

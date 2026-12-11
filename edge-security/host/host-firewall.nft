@@ -44,6 +44,8 @@ table inet host-firewall {
 		# public ones) could reach every host port, including SSH and RDP.
 		# Traefik's CrowdSec plugin -> LAPI (8080) and AppSec/WAF (7422, #190)
 		ip saddr { 172.21.0.0/16, 172.22.0.0/16 } tcp dport { 8080, 7422 } accept
+		# Prometheus (backend) -> CrowdSec metrics
+		ip saddr 172.22.0.0/16 tcp dport 6060 accept
 		# Kestra (fixed IP in backend) -> homelab-deploy (SSH forced command, #100)
 		ip saddr 172.22.0.250 tcp dport 22 accept
 		# Containers calling a public hostname (resolves to the host): Docker skips the

@@ -2,8 +2,9 @@
 # Supabase (self-hosted) -- stack for Issue #72.
 #
 # Derived from the official self-hosting stack (github.com/supabase/supabase, docker/),
-# as of commit ff80bb14991e68667c04f74248b954e8babe6fde (2026-09-30). Image tags 1:1 from there.
-# volumes/api/envoy/* and volumes/db/*.sql are unmodified copies from the same commit.
+# as of release self-hosted/v0.8.6 (2026-11-30). Image tags 1:1 from there.
+# volumes/api/envoy/*, volumes/realtime/docker-entrypoint.sh and volumes/db/*.sql are
+# unmodified copies from the same release.
 #
 # Deliberately reduced to: db, meta, studio, auth, rest, realtime, api-gw (Envoy).
 # Left out: storage/imgproxy, functions, analytics/vector, supavisor -- the Envoy routes
@@ -171,20 +172,28 @@ services:
 
   meta:
     container_name: supabase-meta
-    image: supabase/postgres-meta:v0.100.0
+    image: supabase/postgres-meta:v0.100.1
     restart: unless-stopped
     mem_limit: 256m
     cpus: "0.5"
-    # Hardening (#103): root, writes nothing -> no capabilities; TCP health check via node
+    # Hardening (#103): root, writes nothing -> no capabilities
     pids_limit: 64
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Upstream 0.8.6: init reaps the node processes left behind by timed-out health checks
+    init: true
     healthcheck:
-      test: ["CMD", "node", "-e", "require('net').connect(8080, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
-      interval: 30s
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:8080/health').then((r) => {if (r.status !== 200) throw new Error(r.status)})"
+        ]
       timeout: 5s
+      interval: 5s
       retries: 3
     depends_on:
       db:
@@ -206,7 +215,7 @@ services:
 
   studio:
     container_name: supabase-studio
-    image: supabase/studio:2026.10.12-sha-3699278
+    image: supabase/studio:2026.11.30-sha-2135b29
     restart: unless-stopped
     mem_limit: 768m
     cpus: "1.0"
@@ -225,11 +234,15 @@ services:
       - set -a; . /vault-secrets/studio.env; set +a; exec docker-entrypoint.sh "$$@"
       - --
     command: [ "node", "apps/studio/server.js" ]
+    # Upstream 0.8.6: init reaps the node processes left behind by timed-out health checks
+    init: true
     healthcheck:
       test:
         [
-          "CMD-SHELL",
-          "node -e \"fetch('http://localhost:3000/api/platform/profile').then((r) => {if (r.status !== 200) throw new Error(r.status)})\""
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/platform/profile').then((r) => {if (r.status !== 200) throw new Error(r.status)})"
         ]
       timeout: 10s
       interval: 5s
@@ -258,7 +271,7 @@ services:
 
   auth:
     container_name: supabase-auth
-    image: supabase/gotrue:v2.197.0
+    image: supabase/gotrue:v2.199.0
     restart: unless-stopped
     mem_limit: 128m
     cpus: "0.5"
@@ -289,6 +302,9 @@ services:
       GOTRUE_API_PORT: 9999
       API_EXTERNAL_URL: https://${TRAEFIK_HOST}/auth/v1
       GOTRUE_DB_DRIVER: postgres
+      # Without an idle pool size, Auth opens a new database connection for every query
+      GOTRUE_DB_MAX_POOL_SIZE: 10
+      GOTRUE_DB_MAX_IDLE_POOL_SIZE: 10
       GOTRUE_SITE_URL: https://${TRAEFIK_HOST}
       GOTRUE_URI_ALLOW_LIST: ""
       # No SMTP: no public sign-up, users are only created via Studio
@@ -336,14 +352,13 @@ services:
       PGRST_DB_ANON_ROLE: anon
       PGRST_ADMIN_SERVER_PORT: 3001
       PGRST_ADMIN_SERVER_HOST: localhost
-      PGRST_DB_USE_LEGACY_GUCS: "false"
       PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY:-3600}
     command: [ "postgrest" ]
 
   realtime:
     # Name looks inconsistent but is required: Realtime derives the tenant ID from the subdomain
     container_name: realtime-dev.supabase-realtime
-    image: supabase/realtime:v2.143.3
+    image: supabase/realtime:v2.177.1
     restart: unless-stopped
     mem_limit: 512m
     cpus: "1.0"
@@ -360,7 +375,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - set -a; . /vault-secrets/realtime.env; set +a; exec /usr/bin/tini -s -g -- /app/run.sh "$$@"
+      - set -a; . /vault-secrets/realtime.env; set +a; exec /bin/sh /docker-entrypoint.sh "$$@"
       - --
     command: [ "/app/bin/server" ]
     healthcheck:
@@ -375,6 +390,9 @@ services:
       retries: 3
       start_period: 10s
     volumes:
+      # Upstream 0.8.6: generates a random Erlang cookie (RELEASE_COOKIE) and then
+      # chains to tini + /app/run.sh, the image's original entrypoint
+      - ./volumes/realtime/docker-entrypoint.sh:/docker-entrypoint.sh:ro
       - supabase-vault-secrets:/vault-secrets:ro
     environment:
       PORT: 4000
@@ -384,7 +402,10 @@ services:
       DB_NAME: postgres
       DB_AFTER_CONNECT_QUERY: 'SET search_path TO _realtime'
       ERL_AFLAGS: -proto_dist inet_tcp
-      DNS_NODES: "''"
+      # Single node: bind the internal gen_rpc listener to loopback and disable cluster
+      # discovery (upstream 0.8.6). RELEASE_COOKIE stays unset -> random per start.
+      GEN_RPC_SOCKET_IP: 127.0.0.1
+      CLUSTER_STRATEGIES: ""
       RLIMIT_NOFILE: "10000"
       APP_NAME: realtime
       SEED_SELF_HOST: "true"
@@ -394,7 +415,7 @@ services:
   # API gateway: the single entry point from outside (Traefik) and for Kestra/n8n (backend)
   api-gw:
     container_name: supabase-envoy
-    image: envoyproxy/envoy:v1.39.1
+    image: envoyproxy/envoy:v1.39.6
     restart: unless-stopped
     mem_limit: 128m
     cpus: "0.5"
@@ -404,9 +425,16 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Upstream 0.8.6: keep Docker's DNS from forwarding lookups for not-yet-existing
+    # service names (container being recreated) to the host's DNS -- DNS cookies in the
+    # forwarded answer make Envoy reject Docker's own replies for ~2 minutes (503).
+    dns_opt:
+      - ndots:1
+    dns_search: .
+    # Upstream dropped depends_on studio (0.8.6); we still need the secrets file first
     depends_on:
-      studio:
-        condition: service_healthy
+      vault-agent:
+        condition: service_completed_successfully
     entrypoint:
       - /bin/sh
       - -c
@@ -437,7 +465,10 @@ services:
       - traefik.http.routers.supabase.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.supabase.entrypoints=websecure
       - traefik.http.routers.supabase.tls=true
-      - traefik.http.routers.supabase.tls.certresolver=ipv64
+      # Domain move #205: supabase.example.com, shared *.home wildcard. Kestra and
+      # scripts use http://supabase-envoy:8000 and are not affected.
+      - traefik.http.routers.supabase.tls.certresolver=hetzner
+      - traefik.http.routers.supabase.tls.domains[0].main=*.example.com
       - traefik.http.routers.supabase.middlewares=supabase-chain@file
       - traefik.http.services.supabase.loadbalancer.server.port=8000
       - crowdsec.enable=true

@@ -23,7 +23,7 @@ POOL=homelab-drtest
 POOL_DIR=/var/lib/libvirt/images/homelab-drtest
 # Isolated network (no forwarding): the VM reaches only the laptop. Its only way out is
 # drtest-proxy.py on the laptop with an allowlist (Debian, Docker registries, CrowdSec,
-# GitHub). The restored homelab inside therefore cannot reach Telegram, smtp, ipv64,
+# GitHub). The restored homelab inside therefore cannot reach Telegram, smtp, Hetzner DNS,
 # Let's Encrypt, Gitea, OneDrive ... -- not by configuration, but because there is no route.
 NET=homelab-drtest
 NET_BRIDGE=virbr-drtest

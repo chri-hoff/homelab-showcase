@@ -5,7 +5,7 @@ The VM sits in an isolated libvirt network (no forwarding): it can reach only th
 laptop. This proxy, started by dr-test.sh on the laptop's address in that network, is
 its only way out -- and only to the hosts needed to rebuild the homelab (Debian mirrors,
 Docker registries, CrowdSec hub, GitHub releases). Everything the restored homelab would
-talk to on its own (Telegram, smtp, ipv64, Let's Encrypt, Gitea, OneDrive ...) is
+talk to on its own (Telegram, smtp, Hetzner DNS, Let's Encrypt, Gitea, OneDrive ...) is
 simply unreachable, because no container is configured to use this proxy anyway.
 
     drtest-proxy.py <listen-addr> <port> <logfile>

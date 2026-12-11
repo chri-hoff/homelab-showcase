@@ -27,7 +27,7 @@ http:
     vaultwarden-public-chain:
       chain:
         middlewares:
-          - secure-headers
+          - secure-headers-vaultwarden
           - vaultwarden-ratelimit
           - crowdsec
 
@@ -35,7 +35,7 @@ http:
       chain:
         middlewares:
           - only-trusted
-          - secure-headers
+          - secure-headers-vaultwarden
           - vaultwarden-admin-ratelimit
           - crowdsec
 
@@ -87,7 +87,7 @@ http:
     emqx-chain:
       chain:
         middlewares:
-          - only-internal
+          - only-trusted
           - secure-headers
           - crowdsec
 

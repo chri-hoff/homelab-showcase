@@ -84,7 +84,8 @@ services:
       - traefik.http.routers.authentik.entrypoints=websecure
       - traefik.http.routers.authentik.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.authentik.tls=true
-      - traefik.http.routers.authentik.tls.certresolver=ipv64
+      - traefik.http.routers.authentik.tls.certresolver=hetzner
+      - traefik.http.routers.authentik.tls.domains[0].main=*.example.com
       - traefik.http.routers.authentik.middlewares=authentik-public-chain@file
 
     volumes:

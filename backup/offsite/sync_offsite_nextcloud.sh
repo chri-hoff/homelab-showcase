@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Off-site copy of the Nextcloud Borg repo to a Hetzner Storage Box (#202).
 #   1. take the same lock as backup_nextcloud_borg.sh (never copy a repo Borg is writing)
-#   2. rsync pass 1: only new data objects, no deletes
-#   3. rsync pass 2: metadata (archives, index, config, keys) + --delete
-#   4. dry run: remote must match the local repo
+#   2. list the local data/ objects (manifest) and compare with the last mirrored manifest
+#   3. copy new data objects, then metadata (archives, index, config, keys) + --delete,
+#      then delete the data objects that are gone locally
+#   4. weekly: dry run, remote must match the local repo
 #   5. Telegram notification
 #
-# Why two passes: after pass 1 every chunk the new archive references is already remote,
-# so an interrupted pass 2 never leaves a copy whose archives point at missing data.
-# Chunks freed by "borg compact" are deleted only at the very end.
+# Why a manifest (2026-12-08): every full rsync walk makes the Storage Box stat all ~1 M
+# files, which takes ~3 h once its metadata cache is cold (measured: local file list 7 min,
+# pass 2 3 h 26 min). Borg 2 data objects never change, they only appear and disappear, so
+# the local listing tells exactly what to copy and delete. The box is walked only by the
+# weekly check (and by a full run: no manifest yet, after a failed check, or FULL=1).
+#
+# Order: new objects first, so an interrupted run never leaves remote archives that point at
+# missing data. Objects freed by "borg compact" are deleted only at the very end.
 #
 # Protection against a mirrored disaster (ransomware, broken repo, --delete) is NOT in this
 # script: the Storage Box takes automatic snapshots, which can only be managed in the Hetzner
@@ -40,6 +46,9 @@ LOG_ZEILEN_MAX=2000
 #   STORAGEBOX_DIR=nextcloud           # relative to the sub-account's base directory
 #   RSYNC_BWLIMIT=                     # optional, KiB/s (rsync --bwlimit), empty = unlimited
 #   MAX_RUNTIME=20h                    # optional, see below
+#   VERIFY_EVERY_DAYS=7                # optional, days between full checks against the box
+#   MAX_DELETE_PCT=10                  # optional, see Block 7
+# One-off from the command line: FULL=1 (full rsync passes + check), VERIFY=1 (check only).
 CONF_FILE="/opt/docker/secrets/offsite-storagebox.env"
 SSH_KEY="/opt/docker/secrets/offsite_storagebox_ed25519"
 KNOWN_HOSTS="/opt/docker/secrets/offsite_storagebox_known_hosts"
@@ -50,6 +59,13 @@ KNOWN_HOSTS="/opt/docker/secrets/offsite_storagebox_known_hosts"
 # NOT successful (no "Skript beendet" line), so the system check keeps reporting until the
 # copy is complete -- that is intended.
 MAX_RUNTIME_DEFAULT="20h"
+
+# State of the mirror. Lost (e.g. new host after DR) = the next run is a full one.
+STATE_DIR="/var/lib/homelab-backup/${BACKUP_NAME}"
+MANIFEST="${STATE_DIR}/data.manifest"   # "path<TAB>size" of every data/ object, sorted (C)
+LAST_VERIFY="${STATE_DIR}/last-verify"  # mtime = last successful check against the box
+VERIFY_EVERY_DAYS_DEFAULT=7
+MAX_DELETE_PCT_DEFAULT=10
 
 TELEGRAM_CRED_FILE="/opt/docker/secrets/vault-unseal-alert.env"
 
@@ -178,8 +194,9 @@ trap cleanup EXIT
 # -----------------------------
 # Block 5: preconditions
 # -----------------------------
+# Append, never truncate: a run takes hours, and an empty log during that time made the
+# system check report "no success ever" (2026-12-02). Trimmed to LOG_ZEILEN_MAX on exit.
 mkdir -p "$LOG_DIR"
-: > "$LOG"
 
 require_cmd rsync
 require_cmd ssh
@@ -196,6 +213,13 @@ require_cmd timeout
 : "${STORAGEBOX_HOST:?STORAGEBOX_HOST fehlt in $CONF_FILE}"
 STORAGEBOX_DIR="${STORAGEBOX_DIR:-nextcloud}"
 MAX_RUNTIME="${MAX_RUNTIME:-$MAX_RUNTIME_DEFAULT}"
+VERIFY_EVERY_DAYS="${VERIFY_EVERY_DAYS:-$VERIFY_EVERY_DAYS_DEFAULT}"
+MAX_DELETE_PCT="${MAX_DELETE_PCT:-$MAX_DELETE_PCT_DEFAULT}"
+FULL="${FULL:-0}"
+VERIFY="${VERIFY:-0}"
+case "${VERIFY_EVERY_DAYS}${MAX_DELETE_PCT}" in
+  *[!0-9]* | "") fail "VERIFY_EVERY_DAYS/MAX_DELETE_PCT müssen Zahlen sein" ;;
+esac
 
 # A missing or empty source must never reach "rsync --delete" (it would empty the copy;
 # the snapshots would still have it, but that is the last line, not the first).
@@ -261,40 +285,133 @@ run_rsync() {
 }
 
 # -----------------------------
-# Block 6: pass 1 -- new data objects only
+# Block 6: manifest -- what is in data/ now, and what changed since the last mirror
 # -----------------------------
-if [ -d "$LOCAL_REPO/data" ]; then
+# Taken under the lock, so it is exactly the state this run mirrors. Saved as the new
+# manifest only when the run succeeds; a failed run repeats the same diff next night
+# (already-copied objects are skipped by rsync's size/mtime check, deletes are idempotent).
+[ -d "$LOCAL_REPO/data" ] || fail "Kein data/-Verzeichnis im Repo: $LOCAL_REPO"
+mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"
+NEW_MANIFEST="${MANIFEST}.new"
+ADDED="${STATE_DIR}/added.list"
+REMOVED="${STATE_DIR}/removed.list"
+
+info "Lese lokales Repo (data/)"
+( cd "$LOCAL_REPO" && find data -type f -printf '%p\t%s\n' ) | LC_ALL=C sort > "$NEW_MANIFEST"
+N_NEW="$(wc -l < "$NEW_MANIFEST")"
+[ "$N_NEW" -gt 0 ] || fail "Keine Datenobjekte im lokalen Repo gefunden -- Abbruch"
+DATA_SIZE="$(awk -F'\t' '{s += $2} END {printf "%.0f GB", s / 1e9}' "$NEW_MANIFEST")"
+info "Lokal: ${N_NEW} Datenobjekte, ${DATA_SIZE}"
+
+MODE=incremental
+if [ "$FULL" = 1 ]; then
+  MODE=full; MODE_REASON="FULL=1"
+elif [ ! -s "$MANIFEST" ]; then
+  MODE=full; MODE_REASON="kein Manifest vom letzten Lauf"
+fi
+
+DO_VERIFY=0
+if [ "$MODE" = full ] || [ "$VERIFY" = 1 ] || [ ! -e "$LAST_VERIFY" ]; then
+  DO_VERIFY=1
+# 2 h slack, so a weekly check that took a little longer does not drift to 8 days
+elif [ -n "$(find "$LAST_VERIFY" -mmin +$(( VERIFY_EVERY_DAYS * 1440 - 120 )))" ]; then
+  DO_VERIFY=1
+fi
+
+# -----------------------------
+# Block 7: copy
+# -----------------------------
+if [ "$MODE" = full ]; then
+  info "Vollständiger Lauf (${MODE_REASON}): zwei Durchläufe über die ganze Storage Box"
   info "Durchlauf 1: neue Datenobjekte"
   run_rsync "rsync data" --stats --ignore-existing "$LOCAL_REPO/data" "$REMOTE"
+  info "Durchlauf 2: Metadaten + gelöschte Objekte"
+  run_rsync "rsync full" --stats --delete --delete-after "$LOCAL_REPO/" "$REMOTE"
+  COPY_TEXT="vollständig (${MODE_REASON})"
 else
-  warn "Kein data/-Verzeichnis im Repo -- nur ein Durchlauf"
+  # Sorted by path: TAB sorts before every character of a path, so cutting the size off
+  # keeps the order comm needs. A changed size counts as "new" (rsync copies it again).
+  LC_ALL=C comm -13 "$MANIFEST" "$NEW_MANIFEST" | cut -f1 > "$ADDED"
+  LC_ALL=C comm -23 <(cut -f1 "$MANIFEST") <(cut -f1 "$NEW_MANIFEST") > "$REMOVED"
+  N_OLD="$(wc -l < "$MANIFEST")"
+  N_ADDED="$(wc -l < "$ADDED")"
+  N_REMOVED="$(wc -l < "$REMOVED")"
+  info "Seit dem letzten Lauf: ${N_ADDED} neu, ${N_REMOVED} gelöscht"
+
+  # A compact after a normal prune frees a few hundred objects. A large share of the repo
+  # gone at once looks like a broken or emptied local repo -- do not mirror that blindly.
+  if [ $(( N_REMOVED * 100 )) -gt $(( N_OLD * MAX_DELETE_PCT )) ]; then
+    fail "${N_REMOVED} von ${N_OLD} Datenobjekten lokal verschwunden (> ${MAX_DELETE_PCT} %) -- nichts gelöscht. Wenn gewollt: einmal mit FULL=1 starten"
+  fi
+
+  if [ "$N_ADDED" -gt 0 ]; then
+    info "Schritt 1: neue Datenobjekte"
+    run_rsync "rsync neu" --stats --files-from="$ADDED" "$LOCAL_REPO/" "$REMOTE"
+  fi
+  # Everything outside data/ is a few dozen files: a normal walk with --delete is cheap.
+  # Excluded paths are never deleted on the remote (no --delete-excluded).
+  info "Schritt 2: Metadaten"
+  run_rsync "rsync meta" --stats --delete --exclude=/data/ "$LOCAL_REPO/" "$REMOTE"
+  if [ "$N_REMOVED" -gt 0 ]; then
+    info "Schritt 3: gelöschte Datenobjekte entfernen"
+    run_rsync "rsync löschen" --stats --files-from="$REMOVED" --delete-missing-args \
+      "$LOCAL_REPO/" "$REMOTE"
+  fi
+  COPY_TEXT="${N_ADDED} neu, ${N_REMOVED} gelöscht"
 fi
 
 # -----------------------------
-# Block 7: pass 2 -- everything, with deletes
+# Block 8: verify -- remote must match (file list, size, mtime); weekly and after a full run
 # -----------------------------
-info "Durchlauf 2: Metadaten + gelöschte Objekte"
-run_rsync "rsync full" --stats --delete --delete-after "$LOCAL_REPO/" "$REMOTE"
-
-# -----------------------------
-# Block 8: verify -- remote must match (file list, size, mtime)
-# -----------------------------
-# Attribute-only changes on directories (".d..t......") are ignored: --delete-after removes
-# files after rsync has set the directory times, so the remote dir mtimes may differ.
-info "Abgleich: Unterschiede zwischen lokal und Storage Box"
-DIFF_FILE="$(mktemp)"
-timeout 1800 rsync "${RSYNC_OPTS[@]}" --dry-run --delete --itemize-changes \
-  "$LOCAL_REPO/" "$REMOTE" > "$DIFF_FILE" 2>&1 \
-  || { rm -f "$DIFF_FILE"; fail "Abgleich fehlgeschlagen"; }
-DIFFS="$(command grep -cv '^\.d' "$DIFF_FILE" || true)"
-if [ "$DIFFS" -ne 0 ]; then
-  command grep -v '^\.d' "$DIFF_FILE" | head -n 20 | while IFS= read -r line; do log_json "ERROR" "Abgleich: ${line}"; done
+# Attribute-only changes on directories (".d..t......") are ignored: deletes and new objects
+# change directory times, which the copy steps do not keep in sync.
+# Same deadline as the copy, not a fixed 30 min: a full walk of the box takes ~3 h with a
+# cold cache, the fixed limit failed three runs (2026-12-02).
+if [ "$DO_VERIFY" -eq 1 ]; then
+  info "Abgleich: Unterschiede zwischen lokal und Storage Box"
+  left=$(( DEADLINE - $(date +%s) ))
+  if [ "$left" -le 60 ]; then
+    TIMED_OUT=1
+    fail "Laufzeitlimit vor Abgleich erreicht" 3
+  fi
+  DIFF_FILE="$(mktemp)"
+  rc=0
+  timeout --signal=TERM --kill-after=120 "$left" rsync "${RSYNC_OPTS[@]}" --dry-run --delete --itemize-changes \
+    "$LOCAL_REPO/" "$REMOTE" > "$DIFF_FILE" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    # Output first, then delete: before, the reason was thrown away unread.
+    while IFS= read -r line || [ -n "$line" ]; do
+      if [ -n "$line" ]; then log_json "ERROR" "Abgleich: ${line}"; fi
+    done < <(tail -n 20 "$DIFF_FILE")
+    rm -f "$DIFF_FILE"
+    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+      TIMED_OUT=1
+      fail "Abgleich: Laufzeitlimit (${MAX_RUNTIME}) erreicht" 3
+    fi
+    fail "Abgleich fehlgeschlagen (rsync rc=${rc})"
+  fi
+  DIFFS="$(command grep -cv '^\.d' "$DIFF_FILE" || true)"
+  if [ "$DIFFS" -ne 0 ]; then
+    command grep -v '^\.d' "$DIFF_FILE" | head -n 20 | while IFS= read -r line; do log_json "ERROR" "Abgleich: ${line}"; done
+    rm -f "$DIFF_FILE"
+    # The manifest no longer describes the box: next run is a full one, which repairs it.
+    rm -f "$MANIFEST"
+    fail "Storage Box weicht vom lokalen Repo ab (${DIFFS} Einträge) -- nächster Lauf ist vollständig"
+  fi
   rm -f "$DIFF_FILE"
-  fail "Storage Box weicht vom lokalen Repo ab (${DIFFS} Einträge)"
+  touch "$LAST_VERIFY"
+  info "Abgleich OK: Storage Box entspricht dem lokalen Repo"
+  VERIFY_TEXT="OK"
+else
+  VERIFY_TEXT="nicht fällig (letzter: $(date -r "$LAST_VERIFY" '+%d.%m.%Y'))"
 fi
-rm -f "$DIFF_FILE"
-info "Abgleich OK: Storage Box entspricht dem lokalen Repo"
 
-SUMMARY="Repo:   $(du -sh "$LOCAL_REPO" 2>/dev/null | cut -f1) gespiegelt, Abgleich OK
+mv "$NEW_MANIFEST" "$MANIFEST"
+rm -f "$ADDED" "$REMOVED"
+
+SUMMARY="Daten:  ${N_NEW} Objekte, ${DATA_SIZE}
+Kopie:  ${COPY_TEXT}
+Abgleich: ${VERIFY_TEXT}
 "
 info "=== Off-site-Kopie Nextcloud abgeschlossen ==="

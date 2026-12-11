@@ -1,0 +1,59 @@
+# DynDNS for example.com (#205) has not succeeded for 30 minutes (6 cron runs).
+# scripts/dns/hetzner_ddns.sh writes homelab_ddns_last_success_timestamp_seconds via the
+# node_exporter textfile collector and keeps the old value when a run fails. So this rule
+# covers both a failing script and a cron that does not run at all. The script alerts on
+# its own from the 3rd failure (it works without Vault/Grafana); this rule is the backstop.
+# A missing metric (file deleted, collector broken) counts as stale: "or on() vector(...)"
+# gives a value instead of NoData.
+# Grafana alert rule, provisioning format (Issue #123). One file = one rule = one
+# evaluation group. Templates use {{ .Labels.x }} instead of $labels: provisioning files
+# interpolate $VARIABLES from the environment.
+apiVersion: 1
+groups:
+    - orgId: 1
+      name: ddns-stale
+      folder: Admins
+      interval: 1m
+      rules:
+        - uid: dg3k7ddnsstale01a
+          title: "DynDNS veraltet"
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 600
+                to: 0
+              datasourceUid: bfu5x8zzwhekga
+              model:
+                editorMode: code
+                expr: >-
+                  (time() - max(homelab_ddns_last_success_timestamp_seconds{zone="example.com"}))
+                  or on() vector(999999)
+                instant: true
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                type: threshold
+                expression: A
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1800
+                        type: gt
+                      type: query
+                refId: C
+          noDataState: OK
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: "DynDNS example.com seit über 30 Minuten ohne erfolgreichen Lauf – *.example.com zeigt evtl. auf eine alte WAN-IP"
+            description: "Prüfen auf dem Host: tail /var/log/hetzner_ddns.log, sudo crontab -l | grep -A1 DynDNS, cat /var/lib/node_exporter/textfile/hetzner_ddns.prom. Skript von Hand: sudo /data/gitea/homelab/scripts/dns/hetzner_ddns.sh"
+          isPaused: false
+          notification_settings:
+            receiver: Telegram
+            group_wait: 0s
+            group_interval: 1m
+            repeat_interval: 4h

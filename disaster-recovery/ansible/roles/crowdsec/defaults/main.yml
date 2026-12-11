@@ -35,6 +35,11 @@ crowdsec_local_scenarios_dir: "{{ homelab_repo }}/config/crowdsec/scenarios"
 # Docker networks (host-firewall.nft only lets 172.21/16 and 172.22/16 in).
 crowdsec_listen_uri: 0.0.0.0:8080
 
+# Prometheus metrics endpoint (port 6060): all addresses, because the Prometheus
+# container reaches the host via the backend gateway (172.22.0.1). host-firewall.nft
+# only accepts 6060 from 172.22.0.0/16; LAN/VPN/Internet stay blocked by policy drop.
+crowdsec_prometheus_listen_addr: 0.0.0.0
+
 # Ban notifications via Telegram. Bot token and chat ID are read from the seal-alert
 # file restored with /opt/docker (no extra copy of the token, see
 # docs/runbooks/telegram-token-rotation.md). Not there yet = no notification; the

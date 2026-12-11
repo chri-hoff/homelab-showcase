@@ -48,6 +48,28 @@
     line: '    listen_uri: {{ crowdsec_listen_uri }}'
   notify: Restart crowdsec
 
+# Overrides in config.yaml.local (merged over config.yaml by CrowdSec) instead of
+# editing config.yaml: keeps the package conffile untouched for apt upgrades.
+- name: Engine overrides (Prometheus endpoint for the Prometheus container, no pprof)
+  ansible.builtin.copy:
+    dest: /etc/crowdsec/config.yaml.local
+    content: |
+      # Managed by Ansible (role crowdsec) -- local changes are overwritten
+      # Metrics for Prometheus (container in backend, scrapes {{ crowdsec_prometheus_listen_addr }}:6060
+      # via the Docker gateway; host-firewall.nft only lets 172.22.0.0/16 in on 6060).
+      prometheus:
+        enabled: true
+        level: full
+        listen_addr: {{ crowdsec_prometheus_listen_addr }}
+        listen_port: 6060
+      # Go profiler, only for debugging CrowdSec itself -- not needed
+      pprof:
+        enabled: false
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart crowdsec
+
 - name: Acquisition (Docker labels; files and journal in acquis.d)
   ansible.builtin.copy:
     src: "{{ item }}"

@@ -18,15 +18,44 @@ All three files sit under `/opt/docker`, so they are in the Docker Borg backup a
 ## How it stays safe
 
 - **Never copies a repo Borg is writing to:** takes the same lock as `backup_nextcloud_borg.sh`.
-- **Two passes:** first only new `data/` objects (no deletes), then metadata plus `--delete`.
-  An interrupted run never leaves archives that reference missing chunks.
-- **Check at the end:** a dry run must show no difference between local and remote, otherwise
-  the run fails.
+- **Order:** first only new `data/` objects (no deletes), then metadata plus `--delete`, and
+  only then the `data/` objects that `borg compact` freed. An interrupted run never leaves
+  archives that reference missing chunks.
+- **Weekly check:** a dry run must show no difference between local and remote, otherwise
+  the run fails and the next run is a full one, which repairs the copy.
+- **Delete guard:** if more than `MAX_DELETE_PCT` (10 %) of the data objects vanished locally
+  since the last run, nothing is deleted and the run fails. That looks like a broken or
+  emptied local repo. If it was intended, start once with `FULL=1`.
 - **Snapshots are the protection against a mirrored disaster.** `--delete` faithfully copies a
   broken or encrypted repo. The automatic Storage Box snapshots are managed only in the Hetzner
   Console, not over SSH, so this host cannot delete them.
 - Data is encrypted before it leaves the host (`repokey-aes-ocb`); Hetzner only stores
   ciphertext. The sync itself needs no passphrase.
+
+## Nightly vs. full runs (manifest)
+
+Every full rsync walk makes the box check all ~1 M files. Once the box's cache has forgotten
+them, that takes ~3 h per walk (measured 2026-12-08: local file list 7 min, remote walk over
+3 h). So the script normally does not walk the box:
+
+- **Nightly (incremental):** lists the local `data/` objects and compares the list with the
+  one saved after the last successful run (`/var/lib/homelab-backup/offsite-nextcloud/data.manifest`).
+  Borg 2 data objects never change, so this tells exactly which objects to copy and delete.
+  Metadata (everything outside `data/`, a few dozen files) is synced normally. Takes minutes.
+- **Weekly check (`VERIFY_EVERY_DAYS`, 7):** additionally the full dry run against the box (~3 h).
+- **Full run:** the old two full passes plus the check (~10 h). Automatically when there is no
+  manifest (first run, new host after DR) or after a failed check.
+
+By hand (as root):
+
+```fish
+sudo /data/gitea/homelab/scripts/backup/sync_offsite_nextcloud.sh             # as the cron job
+sudo env VERIFY=1 /data/gitea/homelab/scripts/backup/sync_offsite_nextcloud.sh  # with check now
+sudo env FULL=1 /data/gitea/homelab/scripts/backup/sync_offsite_nextcloud.sh    # full run
+```
+
+The manifest only describes what was copied to the box. Changing the box by hand (e.g. a
+snapshot restore) makes it stale: run with `VERIFY=1` afterwards, or delete the manifest.
 
 ## Setup (once)
 

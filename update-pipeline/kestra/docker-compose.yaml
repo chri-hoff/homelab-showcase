@@ -153,7 +153,11 @@ services:
       - traefik.http.routers.kestra.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.kestra.entrypoints=websecure
       - traefik.http.routers.kestra.tls=true
-      - traefik.http.routers.kestra.tls.certresolver=ipv64
+      # Domain move #205: kestra.example.com, shared *.home wildcard. Authentik
+      # Proxy Provider must have external host https://${TRAEFIK_HOST}. All webhook
+      # callers (Gitea, Supabase, Duplicati, telegram-listener) use http://kestra:8080.
+      - traefik.http.routers.kestra.tls.certresolver=hetzner
+      - traefik.http.routers.kestra.tls.domains[0].main=*.example.com
       - traefik.http.routers.kestra.middlewares=std-adm-internal-chain@file
     networks:
       frontend:

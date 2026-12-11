@@ -10,6 +10,7 @@ http:
           crowdsecAppsecFailureBlock: false
           crowdsecAppsecUnreachableBlock: false
 
+
           # Connection to the CrowdSec Local API on the host
           crowdsecLapiScheme: http
           crowdsecLapiHost: 198.51.100.10:8080

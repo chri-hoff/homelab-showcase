@@ -91,7 +91,12 @@ services:
       - traefik.http.routers.n8n.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.n8n.entrypoints=websecure
       - traefik.http.routers.n8n.tls=true
-      - traefik.http.routers.n8n.tls.certresolver=ipv64
+      # Domain move #205: n8n.example.com, shared *.home wildcard. Authentik Proxy
+      # Provider must have external host https://${TRAEFIK_HOST}; OAuth2 credentials in
+      # n8n need https://${TRAEFIK_HOST}/rest/oauth2-credential/callback at the provider.
+      # Kestra calls n8n internally (http://n8n:5678/webhook/...), not affected.
+      - traefik.http.routers.n8n.tls.certresolver=hetzner
+      - traefik.http.routers.n8n.tls.domains[0].main=*.example.com
       - traefik.http.services.n8n.loadbalancer.server.port=5678
       - traefik.http.routers.n8n.middlewares=std-adm-internal-chain@file
 

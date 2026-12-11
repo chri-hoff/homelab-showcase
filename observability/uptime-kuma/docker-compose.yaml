@@ -44,18 +44,26 @@ services:
       # Public status page: /status/* AND the shared SPA assets/APIs the status
       # page needs to render (same JS bundle as the dashboard, Vite builds asset
       # paths absolute from the root -- not under /status)
+      # Domain move #205: only status.example.com since 2026-12-08 (old name
+      # dropped). Certificate: the shared *.example.com wildcard of the "hetzner"
+      # resolver -- tls.domains pins it, so Traefik never requests a per-host
+      # certificate (host names would show up in the CT logs).
       - traefik.http.routers.uptime-kuma-status.rule=Host(`${TRAEFIK_HOST}`) && (PathPrefix(`/status`) || PathPrefix(`/assets`) || PathPrefix(`/api/status-page`) || PathPrefix(`/api/badge`) || PathPrefix(`/socket.io`) || Path(`/icon.svg`) || Path(`/manifest.json`))
       - traefik.http.routers.uptime-kuma-status.entrypoints=websecure
       - traefik.http.routers.uptime-kuma-status.tls=true
-      - traefik.http.routers.uptime-kuma-status.tls.certresolver=ipv64
+      - traefik.http.routers.uptime-kuma-status.tls.certresolver=hetzner
+      - traefik.http.routers.uptime-kuma-status.tls.domains[0].main=*.example.com
       - traefik.http.routers.uptime-kuma-status.priority=100
       - traefik.http.routers.uptime-kuma-status.middlewares=uptime-kuma-status-chain@file
 
       # Dashboard (everything else): reachable from the VPN only
+      # Authentik Proxy Provider (single application) has external host
+      # https://${TRAEFIK_HOST}; a host change needs the provider changed too.
       - traefik.http.routers.uptime-kuma.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.uptime-kuma.entrypoints=websecure
       - traefik.http.routers.uptime-kuma.tls=true
-      - traefik.http.routers.uptime-kuma.tls.certresolver=ipv64
+      - traefik.http.routers.uptime-kuma.tls.certresolver=hetzner
+      - traefik.http.routers.uptime-kuma.tls.domains[0].main=*.example.com
       - traefik.http.routers.uptime-kuma.priority=10
       - traefik.http.routers.uptime-kuma.middlewares=uptime-kuma-chain@file
 

@@ -106,7 +106,8 @@ services:
       - traefik.http.routers.gitea.entrypoints=websecure
       - traefik.http.routers.gitea.rule=Host(`${TRAEFIK_HOST}`)
       - traefik.http.routers.gitea.tls=true
-      - traefik.http.routers.gitea.tls.certresolver=ipv64
+      - traefik.http.routers.gitea.tls.certresolver=hetzner
+      - traefik.http.routers.gitea.tls.domains[0].main=*.example.com
 
       - traefik.http.services.gitea.loadbalancer.server.port=3000
       - traefik.http.routers.gitea.middlewares=std-app-internal-chain@file

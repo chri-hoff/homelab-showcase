@@ -35,6 +35,14 @@ scrape_configs:
     static_configs:
       - targets: ["traefik:8082"]   # over the backend network, no published host port
 
+  # CrowdSec engine on the host (Ansible role crowdsec, config.yaml.local): reached via
+  # the backend gateway; host-firewall.nft allows 6060 from 172.22.0.0/16 only.
+  - job_name: "crowdsec"
+    static_configs:
+      - targets: ["172.22.0.1:6060"]
+        labels:
+          instance: "thinkcentre"
+
   - job_name: 'nodeexporter'
     scheme: http
     metrics_path: /metrics

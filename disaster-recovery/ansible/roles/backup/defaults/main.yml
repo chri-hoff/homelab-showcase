@@ -17,9 +17,11 @@ backup_cron_jobs:
     hour: "0"
     weekday: "1"
     job: docker exec -u www-data nextcloud php occ geoblocker:localization-service:update-db
+  # 00:30, not 01:00: an app update with a DB migration during the backup's
+  # mariadb-dump --single-transaction breaks the dump (2026-12-02, Mail app 5.13.5).
   - name: Nextcloud app updates
-    minute: "0"
-    hour: "1"
+    minute: "30"
+    hour: "0"
     job: docker exec -u www-data nextcloud php occ app:update --all
   - name: Borg backup Nextcloud (maintenance mode only while running)
     minute: "0"
@@ -38,6 +40,11 @@ backup_cron_jobs:
   - name: Vault seal check
     minute: "*/5"
     job: "{{ backup_repo }}/scripts/vault/check_vault_sealed.sh >> /var/log/check_vault_sealed.log 2>&1"
+  # DynDNS example.com (#205): A records home/*.home = WAN IP via Hetzner Cloud API.
+  # Token from a root-only file, not Vault (must work while Vault is sealed after reboot).
+  - name: DynDNS Hetzner (example.com)
+    minute: "*/5"
+    job: "{{ backup_repo }}/scripts/dns/hetzner_ddns.sh >> /var/log/hetzner_ddns.log 2>&1"
   # Message right before the 02:00 unattended-upgrades reboot (Vault comes back sealed,
   # accepted 2026-11-15), so the cause is known in the morning. Silent when no reboot
   # is pending. Keep it a few minutes before Automatic-Reboot-Time.
